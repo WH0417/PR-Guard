@@ -1,35 +1,28 @@
-# 角色协作工作流
+# role-team 角色协作工作流
 
-通过设计者、总分配者、工作者和独立审查者协作完成任务，支持在共享名额内分层拆分、并行执行与审查返工。
+`role-team` 是一个 Codex skill。设计者先读取工作量估算，根据交付速度、可维护性、独立审查要求和预算选择普通单代理、团队单 worker 或多 worker。项目内版本为 **1.7.0-dev**。
 
-当前 skill 版本：`1.1.0`。
+将仓库中的 `.agents/skills/role-team/` 放到目标工程的同名目录，在 Codex 中输入 `$role-team` 和任务描述即可使用。例如「$role-team 实现一个排期工具，分开验收日历与依赖计算，交付前需要独立审查」。
 
-- [技能入口](.agents/skills/role-team/SKILL.md)
-- [设计文档](角色协作Skill_设计文档.md)
-- [流程图渲染脚本](.agents/skills/role-team/scripts/render-flowcharts.cjs)
+## 如何分工
 
-![设计流程图](流程图/设计流程图.png)
+- 一个总分配者负责派发和汇总。工作者可在共享席位内继续拆分，接口与写入范围独立的模块可以并行。
+- 审查者独立核对交件，有权驳回并要求修订。多个已交稿模块可分别送审。论文、报告等文字交付可在技术验收后触发调整者润色。
+- 必须独审时以团队单 worker 为基线。只有工期、额外输出 token、维护收益、边界验收和可用席位都满足要求，估算模块才建议增派。
+- 默认采用通用角色。可在任务中直接给出身份，或在工程根目录提供 `role-team.roles.json`。[角色配置与调用说明](.agents/skills/role-team/SKILL.md) · [估算规则](.agents/skills/role-team/references/workload-estimate.md) · [设计文档](角色协作Skill_设计文档.md)
+
+![估算、设计、派发与独立审查流程](流程图/设计流程图.png)
+
+## 对比结果
+
+在仓储发运的两组换序实测中，双 worker 相对团队单 worker 的维护性盲评平均提高 2.50/15 分，四份交付均通过 41/41 项隐藏验收。双 worker 一组慢 41.5 秒，另一组快 20.9 秒，只有一组同时满足事先约定的增派条件。[13 项记录的综合报告](role-team_运行对比综合报告.md) · [最新一次对照](最新运行对比.md) · [匿名实测数据](公开实测数据.json)
 
 ## 运行产物
 
-调用 `$role-team 任务描述` 后，协作过程数据集中保存在本次工程内：
+每次调用将设计、分工、讨论、审查和流程图写入当前工程的 `role-team-output/<起始时间与时区_任务名>/v001/`。`流程记录.md` 保存运行 ID、产物版本、skill 版本、时间戳及交付索引。已交付成果需要修订时创建 `v002` 等新版本。
 
-```text
-<工程根目录>/role-team-output/<起始时间与时区_任务名>/v001/
-```
-
-例如目录时间格式为 `20261127T153000+0800_任务名`。设计文档、流程／分工／讨论图及图源、任务表和审查记录放在当前版本目录。`流程记录.md` 保存任务与运行ID、产物版本、skill 版本、带时区的创建／更新时间、状态和产物索引；图注与交付也标明版本和时间。
-
-同次运行的进度更新与中断恢复沿用当前未完成版本；已交付成果再修订时新增 `v002` 等，保留旧版。业务代码、正式工程文件及用户指定交付路径仍按工程约定存放，并在记录中引用。
-
-## 渲染流程图
-
-运行下面的命令生成 SVG；末尾添加 PNG 路径可同时导出 PNG：
+使用 Node.js 可从图源生成 SVG。提供第三个输出路径时同时导出 PNG，需要 Playwright 及可用的 Chromium 或 Edge。可用 `PLAYWRIGHT_MODULE_PATH` 和 `EDGE_EXECUTABLE_PATH` 指定本机路径。
 
 ```sh
-node .agents/skills/role-team/scripts/render-flowcharts.cjs input.json output.svg [output.png]
+node .agents/skills/role-team/scripts/render-flowcharts.cjs 流程图/renderer-smoke.json preview.svg
 ```
-
-SVG 无需安装额外依赖。PNG 需要宿主已有的 Playwright 和浏览器，可通过 PLAYWRIGHT_MODULE_PATH 和 EDGE_EXECUTABLE_PATH 指定路径。
-
-示例输入见 [设计流程图.json](流程图/设计流程图.json) 和 [renderer-smoke.json](流程图/renderer-smoke.json)。

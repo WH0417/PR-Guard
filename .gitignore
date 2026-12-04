@@ -9,3 +9,11 @@ node_modules/
 *.log
 .DS_Store
 /.validation/
+/role-team-output/
+/九题评测/
+/题库调度复测/
+/题库对照/
+/审查能力复测/
+/九题评测题库.json
+/流程图/renderer-smoke.svg
+/流程图/renderer-smoke.png

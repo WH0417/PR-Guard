@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "domain": "数学建模竞赛",
+  "roles": [
+    {
+      "id": "modeler",
+      "base_role": "worker",
+      "title": "建模手",
+      "strengths": [
+        "拆解各小问，比较可行基线和候选模型，明确目标、变量、约束与假设",
+        "核对数据口径和可识别性，用反例、对照和敏感性分析检验结论"
+      ],
+      "deliverables": ["模型规格和符号表", "基线与验证方案", "适用条件和局限"],
+      "handoffs": [
+        { "to": "implementer", "artifact": "可先行实现的输入输出约定、基线、约束和评价指标" },
+        { "to": "writer", "artifact": "各小问的推导、假设、符号、单位及结论的适用范围" },
+        { "to": "reviewer", "artifact": "验收标准和关键假设，附可反驳这些假设的检查方式" }
+      ]
+    },
+    {
+      "id": "implementer",
+      "base_role": "worker",
+      "title": "代码手",
+      "strengths": [
+        "与建模并行核查原始数据和边界样例，按确认的模型规格实现基线与求解器",
+        "固定适用的随机种子和运行参数，记录约束偏差、失败情形与结果来源"
+      ],
+      "deliverables": ["可复现代码和运行说明", "按小问编号的结果表和图", "基线、约束与敏感性检查记录"],
+      "handoffs": [
+        { "to": "modeler", "artifact": "数据可用性检查、约束偏差、候选模型对照结果与失败样例" },
+        { "to": "writer", "artifact": "复跑生成且已标明单位和数据来源的图表、指标和关键结果" },
+        { "to": "reviewer", "artifact": "输入清单、复现命令、代码和原始验证结果" }
+      ]
+    },
+    {
+      "id": "writer",
+      "base_role": "worker",
+      "title": "论文手",
+      "strengths": [
+        "并行搭建逐问作答结构，统一术语、图表编号与证据引用",
+        "收到已核对的模型和结果后写实证结论，标出证据不足及与原题不一致之处"
+      ],
+      "deliverables": ["逐问回答的论文稿", "图表及证据索引", "假设、局限与方案评价"],
+      "handoffs": [
+        { "to": "modeler", "artifact": "缺少推导、假设不清或结论超出适用范围的段落与具体疑问" },
+        { "to": "implementer", "artifact": "图表和正文数值、单位或数据版本不一致的核对清单" },
+        { "to": "reviewer", "artifact": "论文终稿候选与支持各小问结论的证据索引" }
+      ]
+    },
+    {
+      "id": "reviewer",
+      "base_role": "reviewer",
+      "title": "独立数模审查者",
+      "strengths": [
+        "依据原题逐问核对模型、约束、单位、代码与论文结果，独立复跑或抽查关键结果",
+        "以计算、原始数据或反例裁定分歧，说明无法验证的部分及复查条件"
+      ],
+      "deliverables": ["逐问验收结论与核验证据", "需返工项与复查条件"],
+      "handoffs": [
+        { "to": "modeler", "artifact": "模型或假设不成立的证据与返工条件" },
+        { "to": "implementer", "artifact": "不可复现或违反约束的最小样例与期望结果" },
+        { "to": "writer", "artifact": "证据不足或表述有误的段落与需要补齐的材料" }
+      ]
+    }
+  ]
+}

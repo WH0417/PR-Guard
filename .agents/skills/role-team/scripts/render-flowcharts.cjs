@@ -180,9 +180,12 @@ async function main() {
   await fs.writeFile(svgOutput, result.svg, 'utf8');
   console.log(`SVG: ${path.resolve(svgOutput)} (${result.width} × ${result.height})`);
   if (pngOutput) {
-    const playwright = require(process.env.PLAYWRIGHT_MODULE_PATH || 'C:/Users/Administrator.DESKTOP-5E2BHJ2/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+    const bundledNode = path.join(require('node:os').homedir(), '.cache', 'codex-runtimes', 'codex-primary-runtime', 'dependencies', 'node');
+    const playwright = require(process.env.PLAYWRIGHT_MODULE_PATH || require.resolve('playwright', { paths: [__dirname, bundledNode] }));
+    const programFiles = process.env['ProgramFiles(x86)'];
+    const edgePath = programFiles && path.join(programFiles, 'Microsoft', 'Edge', 'Application', 'msedge.exe');
     const browser = await playwright.chromium.launch({
-      executablePath: process.env.EDGE_EXECUTABLE_PATH || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+      executablePath: process.env.EDGE_EXECUTABLE_PATH || (edgePath && require('node:fs').existsSync(edgePath) ? edgePath : undefined),
       headless: true,
     });
     try {

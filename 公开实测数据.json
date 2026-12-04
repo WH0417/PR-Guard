@@ -1,0 +1,165 @@
+{
+  "skill_version": "1.7.0-dev",
+  "date": "2026-12-03",
+  "project": "仓储发运",
+  "model": "gpt-6.2-sol",
+  "reasoning_effort": "ultra",
+  "limits": {
+    "elapsed_s": 1050,
+    "output_tokens": 64000,
+    "native_turns": 8
+  },
+  "promotion_thresholds": {
+    "max_extra_s": 10,
+    "max_extra_output_tokens": 15000,
+    "minimum_maintainability_gain_15": 1,
+    "require_no_boundary_regression": true,
+    "require_independent_acceptance_within_budget": true
+  },
+  "estimate": {
+    "selected_mode": "team-one",
+    "central_estimates": [
+      {
+        "mode": "team-one",
+        "elapsed_s": 816.459,
+        "output_tokens": 40225.5
+      },
+      {
+        "mode": "team-many",
+        "elapsed_s": 642.031,
+        "output_tokens": 54639
+      }
+    ]
+  },
+  "measurement": {
+    "order": "每个区组的试次列在实际执行顺序，第二组整组重跑后纳入。",
+    "quality": "每次交付均含库存 20 项和运费 21 项隐藏验收。两名评审匿名评分，分数分别取平均。",
+    "wall": "共同前置设计在各试次计时窗之外。等待和审查可能重叠。",
+    "tokens": "输出包含推理，总量包含缓存输入。",
+    "program_median_ms": "每个场景预热一次，交错运行七次。值为该份交付的 API 测量中位数，单位毫秒。"
+  },
+  "trials": [
+    {
+      "block": 1,
+      "mode": "team-one",
+      "elapsed_s": 367.659,
+      "wait_s": 39.941,
+      "implementation_s": 120.934,
+      "overlap_s": 0.0,
+      "review_s": 147.003,
+      "output_tokens": 17887,
+      "total_tokens": 1476548,
+      "private_passed": 41,
+      "private_total": 41,
+      "accepted_in_budget": true,
+      "maintainability_15": 11.25,
+      "readability_15": 11.25,
+      "program_median_ms": {
+        "freight-350": 0.782,
+        "freight-3500": 7.0102,
+        "inventory-1800": 632.1087,
+        "inventory-200": 9.6884
+      }
+    },
+    {
+      "block": 1,
+      "mode": "team-many",
+      "elapsed_s": 409.171,
+      "wait_s": 47.894,
+      "implementation_s": 146.499,
+      "overlap_s": 129.771,
+      "review_s": 165.873,
+      "output_tokens": 27638,
+      "total_tokens": 2631803,
+      "private_passed": 41,
+      "private_total": 41,
+      "accepted_in_budget": true,
+      "maintainability_15": 14.375,
+      "readability_15": 14.375,
+      "program_median_ms": {
+        "freight-350": 0.8452,
+        "freight-3500": 7.1407,
+        "inventory-1800": 11.1334,
+        "inventory-200": 1.0761
+      }
+    },
+    {
+      "block": 2,
+      "mode": "team-many",
+      "elapsed_s": 471.733,
+      "wait_s": 50.859,
+      "implementation_s": 147.262,
+      "overlap_s": 72.875,
+      "review_s": 220.821,
+      "output_tokens": 26159,
+      "total_tokens": 1742935,
+      "private_passed": 41,
+      "private_total": 41,
+      "accepted_in_budget": true,
+      "maintainability_15": 13.75,
+      "readability_15": 13.75,
+      "program_median_ms": {
+        "freight-350": 0.9809,
+        "freight-3500": 8.8788,
+        "inventory-1800": 288.5076,
+        "inventory-200": 5.1193
+      }
+    },
+    {
+      "block": 2,
+      "mode": "team-one",
+      "elapsed_s": 492.612,
+      "wait_s": 45.018,
+      "implementation_s": 192.228,
+      "overlap_s": 0.0,
+      "review_s": 197.021,
+      "output_tokens": 24690,
+      "total_tokens": 2011011,
+      "private_passed": 41,
+      "private_total": 41,
+      "accepted_in_budget": true,
+      "maintainability_15": 11.875,
+      "readability_15": 11.875,
+      "program_median_ms": {
+        "freight-350": 0.9078,
+        "freight-3500": 8.3125,
+        "inventory-1800": 634.2507,
+        "inventory-200": 9.4401
+      }
+    }
+  ],
+  "paired_results": [
+    {
+      "block": 1,
+      "double_minus_single_worker": {
+        "elapsed_s": 41.512,
+        "output_tokens": 9751,
+        "maintainability": 3.125
+      },
+      "checks": {
+        "wall": false,
+        "output": true,
+        "maintainability": true,
+        "boundary": true,
+        "budget_and_review": true
+      },
+      "accepted_for_extra_worker": false
+    },
+    {
+      "block": 2,
+      "double_minus_single_worker": {
+        "elapsed_s": -20.879,
+        "output_tokens": 1469,
+        "maintainability": 1.875
+      },
+      "checks": {
+        "wall": true,
+        "output": true,
+        "maintainability": true,
+        "boundary": true,
+        "budget_and_review": true
+      },
+      "accepted_for_extra_worker": true
+    }
+  ]
+}

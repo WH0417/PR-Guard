@@ -1,0 +1,282 @@
+{
+  "schema_version": 1,
+  "profile": "large-two-independent-python-modules",
+  "source": "role-team-output/20261203T000346+0800_大档新版实跑/v001/指标.json + role-team-output/20261203T000346+0800_大档新版实跑/v001/质量指标.json",
+  "scope": {
+    "size": "large",
+    "independent_modules": 2,
+    "independent_review": true
+  },
+  "model": "gpt-6.2-sol",
+  "effort": "ultra",
+  "recorded_at": "2026-12-03T01:26:30.996449+08:00",
+  "budget": {
+    "wall_s": 900,
+    "turns": 8,
+    "output": 64000
+  },
+  "artifacts": {
+    "role-team-output/20261203T000346+0800_大档新版实跑/v001/指标.json": "5be9d1b8bcc65b60b52be93e0f7bdbed501cad22f59c25e5ce64d1beb49d8e8e",
+    "role-team-output/20261203T000346+0800_大档新版实跑/v001/质量指标.json": "632fa286dce131d9c8f69fb20679129e0d1a77b4239fb3393fc7ef1bd519ada1",
+    "role-team-output/20261203T000346+0800_大档新版实跑/v001/分轮指标.csv": "9c73b0e73853ed73d8c3dffeb38744fe65df7b63e3cd8f421bc3b559eba09b93",
+    "role-team-output/20261203T000346+0800_大档新版实跑/v001/分件质量.csv": "a37546e5b5f4173bfb89efb8b85b25eb9e55724d296fe9917b3e8a5b75ade9c7",
+    "role-team-output/20261203T000346+0800_大档新版实跑/v001/复测协议.md": "5a29a73f4c0c369b0c413a36555ad172b06dbca10af7233842b58ec9a6c3419b",
+    "role-team-output/20261203T000346+0800_大档新版实跑/v001/评分标准.md": "2065007a74623dcd86a88ba2a48af08d1a5bb25e61236611a71a36f40582fa23",
+    "role-team-output/20261203T000346+0800_大档新版实跑/v001/封存/盲评锁定.json": "9d91156088eb0b0f338c304c9642749830c941c9c8db55671feca643dd039abe",
+    "role-team-output/20261203T000346+0800_大档新版实跑/v001/封存/复测材料哈希.json": "da5e2a281daa9f824ee378631d738cbda012350ebc87a196cbb7908725ad8e01"
+  },
+  "samples": [
+    {
+      "block": "schedule-20261203-L1",
+      "mode": "team-many",
+      "workers": 2,
+      "independent_review": true,
+      "total_s": 745.877,
+      "implementation_s": 315.8,
+      "wait_s": 125.176,
+      "review_s": 161.723,
+      "overlap_s": 288.991,
+      "output_tokens": 48438,
+      "total_tokens": 4072094,
+      "accepted_in_budget": true,
+      "private_acceptance": {
+        "passed": 155,
+        "total": 155
+      },
+      "transaction_id_acceptance": {
+        "passed": 6,
+        "total": 6
+      },
+      "blind_boundary_checks": {
+        "passed": 144,
+        "total": 144
+      },
+      "quality": {
+        "boundary": 50.0,
+        "performance": 16.201018998432257,
+        "readability": 11.25,
+        "maintainability": 10.625,
+        "overall": 88.07601899843226
+      }
+    },
+    {
+      "block": "schedule-20261203-L1",
+      "mode": "solo",
+      "workers": 1,
+      "independent_review": false,
+      "total_s": 517.346,
+      "implementation_s": 312.384,
+      "wait_s": 11.407,
+      "review_s": 172.456,
+      "overlap_s": 0.0,
+      "output_tokens": 23887,
+      "total_tokens": 497245,
+      "accepted_in_budget": true,
+      "private_acceptance": {
+        "passed": 155,
+        "total": 155
+      },
+      "transaction_id_acceptance": {
+        "passed": 6,
+        "total": 6
+      },
+      "blind_boundary_checks": {
+        "passed": 144,
+        "total": 144
+      },
+      "quality": {
+        "boundary": 50.0,
+        "performance": 16.220983975842973,
+        "readability": 7.5,
+        "maintainability": 7.5,
+        "overall": 81.22098397584297
+      }
+    },
+    {
+      "block": "schedule-20261203-L1",
+      "mode": "team-one",
+      "workers": 1,
+      "independent_review": true,
+      "total_s": 770.074,
+      "implementation_s": 343.389,
+      "wait_s": 99.912,
+      "review_s": 150.446,
+      "overlap_s": 0.0,
+      "output_tokens": 37589,
+      "total_tokens": 4039918,
+      "accepted_in_budget": true,
+      "private_acceptance": {
+        "passed": 155,
+        "total": 155
+      },
+      "transaction_id_acceptance": {
+        "passed": 6,
+        "total": 6
+      },
+      "blind_boundary_checks": {
+        "passed": 144,
+        "total": 144
+      },
+      "quality": {
+        "boundary": 50.0,
+        "performance": 16.76338138125503,
+        "readability": 11.25,
+        "maintainability": 11.875,
+        "overall": 89.88838138125503
+      }
+    },
+    {
+      "block": "schedule-20261203-L2",
+      "mode": "team-one",
+      "workers": 1,
+      "independent_review": true,
+      "total_s": 872.561,
+      "implementation_s": 406.327,
+      "wait_s": 90.2,
+      "review_s": 172.354,
+      "overlap_s": 0.0,
+      "output_tokens": 42862,
+      "total_tokens": 4857345,
+      "accepted_in_budget": true,
+      "private_acceptance": {
+        "passed": 155,
+        "total": 155
+      },
+      "transaction_id_acceptance": {
+        "passed": 6,
+        "total": 6
+      },
+      "blind_boundary_checks": {
+        "passed": 144,
+        "total": 144
+      },
+      "quality": {
+        "boundary": 50.0,
+        "performance": 15.857207939068484,
+        "readability": 10.0,
+        "maintainability": 10.0,
+        "overall": 85.85720793906849
+      }
+    },
+    {
+      "block": "schedule-20261203-L2",
+      "mode": "solo",
+      "workers": 1,
+      "independent_review": false,
+      "total_s": 495.05,
+      "implementation_s": 331.19,
+      "wait_s": 10.377,
+      "review_s": 141.432,
+      "overlap_s": 0.0,
+      "output_tokens": 22297,
+      "total_tokens": 514914,
+      "accepted_in_budget": true,
+      "private_acceptance": {
+        "passed": 155,
+        "total": 155
+      },
+      "transaction_id_acceptance": {
+        "passed": 6,
+        "total": 6
+      },
+      "blind_boundary_checks": {
+        "passed": 144,
+        "total": 144
+      },
+      "quality": {
+        "boundary": 50.0,
+        "performance": 16.42508020440633,
+        "readability": 8.75,
+        "maintainability": 8.125,
+        "overall": 83.30008020440633
+      }
+    },
+    {
+      "block": "schedule-20261203-L2",
+      "mode": "team-many",
+      "workers": 2,
+      "independent_review": true,
+      "total_s": 841.115,
+      "implementation_s": 367.129,
+      "wait_s": 105.3,
+      "review_s": 166.083,
+      "overlap_s": 280.377,
+      "output_tokens": 60840,
+      "total_tokens": 5650773,
+      "accepted_in_budget": true,
+      "private_acceptance": {
+        "passed": 155,
+        "total": 155
+      },
+      "transaction_id_acceptance": {
+        "passed": 6,
+        "total": 6
+      },
+      "blind_boundary_checks": {
+        "passed": 144,
+        "total": 144
+      },
+      "quality": {
+        "boundary": 50.0,
+        "performance": 16.003763758541808,
+        "readability": 12.5,
+        "maintainability": 12.5,
+        "overall": 91.00376375854181
+      }
+    }
+  ],
+  "paired": {
+    "candidate": "team-many:2",
+    "baseline": "team-one:1",
+    "deltas": {
+      "schedule-20261203-L1": {
+        "total_s": -24.197,
+        "implementation_s": -27.589,
+        "output_tokens": 10849,
+        "total_tokens": 32176,
+        "boundary": 0.0,
+        "maintainability": -1.25
+      },
+      "schedule-20261203-L2": {
+        "total_s": -31.446,
+        "implementation_s": -39.198,
+        "output_tokens": 17978,
+        "total_tokens": 793428,
+        "boundary": 0.0,
+        "maintainability": 2.5
+      }
+    },
+    "ranges": {
+      "total_s": {
+        "lo": -31.446,
+        "base": -27.8215,
+        "hi": -24.197
+      },
+      "implementation_s": {
+        "lo": -39.198,
+        "base": -33.3935,
+        "hi": -27.589
+      },
+      "output_tokens": {
+        "lo": 10849,
+        "base": 14413.5,
+        "hi": 17978
+      },
+      "total_tokens": {
+        "lo": 32176,
+        "base": 412802.0,
+        "hi": 793428
+      },
+      "boundary": {
+        "lo": 0.0,
+        "base": 0.0,
+        "hi": 0.0
+      },
+      "maintainability": {
+        "lo": -1.25,
+        "base": 0.625,
+        "hi": 2.5
+      }
+    }
+  }
+}
