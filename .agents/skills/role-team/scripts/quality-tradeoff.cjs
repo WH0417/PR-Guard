@@ -2,8 +2,14 @@
 
 const QUALITY = { boundary: 50, performance: 20, readability: 15, maintainability: 15, overall: 100 };
 const COSTS = ['total_s', 'output_tokens', 'total_tokens'];
-const LIMITS = ['max_total_s', 'max_output_tokens', 'max_extra_s', 'max_extra_output_tokens',
-  'minimum_maintainability_gain'];
+const HARD_LIMITS = {
+  total_s: ['unknown_delivery_time', 'delivery_time_limit'],
+  output_tokens: ['unknown_output_tokens', 'output_token_limit'],
+  input_tokens: ['unknown_input_tokens', 'input_token_limit'],
+  total_tokens: ['unknown_total_tokens', 'total_token_limit'],
+};
+const LIMITS = [...Object.keys(HARD_LIMITS).map(key => `max_${key}`),
+  'max_extra_s', 'max_extra_output_tokens', 'minimum_maintainability_gain'];
 
 // The history records completed, same-condition runs. These are empirical bounds, not confidence intervals.
 function bounds(values) {
@@ -85,22 +91,25 @@ function paired(groups, candidate, baseline) {
   };
 }
 
-function applyLimits(candidate, preferences, group) {
+function applyLimits(candidate, preferences, group, requirePlan) {
   if (group) {
     const rows = [...group.values()];
     candidate.observed = { sample_count: rows.length, ...metrics(rows,
       (row, name) => row[name], (row, name) => row.quality[name]) };
+    if (candidate.input_tokens !== undefined || preferences.max_input_tokens !== undefined) {
+      candidate.observed.input_tokens = bounds(rows.map(row => row.total_tokens - row.output_tokens));
+    }
   }
   if (!candidate.eligible) return;
   const observed = candidate.observed?.sample_count >= 2 ? candidate.observed : null;
-  const timeRanges = [candidate.total_s, observed?.total_s].filter(Boolean);
-  const time = timeRanges.length ? Math.max(...timeRanges.map(value => value.hi)) : undefined;
-  const tokens = observed?.output_tokens.hi;
-  if (preferences.max_total_s !== undefined && (time === undefined || time > preferences.max_total_s)) {
-    candidate.reason = time === undefined ? 'unknown_delivery_time' : 'delivery_time_limit';
-  } else if (preferences.max_output_tokens !== undefined
-      && (tokens === undefined || tokens > preferences.max_output_tokens)) {
-    candidate.reason = tokens === undefined ? 'unknown_output_tokens' : 'output_token_limit';
+  for (const [field, [unknown, exceeded]] of Object.entries(HARD_LIMITS)) {
+    const limit = preferences[`max_${field}`];
+    if (limit === undefined) continue;
+    const planned = candidate[field]?.hi;
+    const historical = observed?.[field]?.hi;
+    if (planned > limit || historical > limit) candidate.reason = exceeded;
+    else if (planned === undefined && (requirePlan || historical === undefined)) candidate.reason = unknown;
+    if (candidate.reason) break;
   }
   if (candidate.reason) candidate.eligible = false;
 }
@@ -136,7 +145,9 @@ function reviewPromotion(option, baseline, comparison, preferences, minimumSavin
   const historical = pairedEnough ? comparison.delta : null;
   const plannedTime = option.total_s && baseline.total_s ? option.total_s.hi - baseline.total_s.lo : null;
   const worstTime = historical && plannedTime !== null ? Math.max(historical.total_s.hi, plannedTime) : null;
-  const worstOutput = historical?.output_tokens.hi ?? null;
+  const plannedOutput = option.output_tokens && baseline.output_tokens
+    ? option.output_tokens.hi - baseline.output_tokens.lo : null;
+  const worstOutput = historical ? Math.max(historical.output_tokens.hi, plannedOutput ?? -Infinity) : null;
   const gain = historical?.quality.maintainability.lo ?? null;
   const boundary = historical?.quality.boundary.lo ?? null;
   const checks = {
@@ -191,10 +202,10 @@ function chooseWithReview(candidates, groups, request, result) {
     : hold(baseline.reason ?? 'no_feasible_independent_review_mode');
 }
 
-function choose(candidates, input, request) {
+function choose(candidates, input, request, requirePlan = false) {
   const preferences = readPreferences(input.preferences);
   const groups = readEvidence(input.evidence);
-  for (const option of candidates) applyLimits(option, preferences, groups.get(key(option)));
+  for (const option of candidates) applyLimits(option, preferences, groups.get(key(option)), requirePlan);
 
   const observed = candidates.filter(option => option.observed);
   const comparisons = observed.flatMap((candidate, index) =>

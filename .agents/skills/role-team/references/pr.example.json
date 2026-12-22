@@ -1,0 +1,39 @@
+{
+  "base": "main",
+  "intent": "保持查询接口向后兼容，空结果仍返回数组。",
+  "authors": [
+    "local-author"
+  ],
+  "inputs": [],
+  "code_review": {
+    "scope": "shared",
+    "impacts": [],
+    "rollback": "easy",
+    "large": false
+  },
+  "checks": [
+    {
+      "id": "empty-list",
+      "lane": "correctness",
+      "method": "从空库请求列表，核对返回类型和调用方。",
+      "inputs": [],
+      "pass_condition": "返回 HTTP 200 和空数组。"
+    }
+  ],
+  "automation": {
+    "lint": [
+      "node",
+      "--check",
+      "src/index.js"
+    ],
+    "test": [
+      "node",
+      "--test"
+    ],
+    "build": {
+      "skip": "示例项目直接运行 JavaScript，无独立构建步骤。"
+    }
+  },
+  "timeout_ms": 120000,
+  "hooks": []
+}

@@ -35,11 +35,7 @@ function readGraph(snapshot) {
     tasks.set(id, { id, kind, state, deps, actor, estimate, dependents: [] });
   }
 
-  const indegrees = new Map();
-  const order = [];
   for (const task of tasks.values()) {
-    indegrees.set(task.id, task.deps.length);
-    if (!task.deps.length) order.push(task);
     for (const dep of task.deps) {
       if (dep === task.id) throw new Error(`${task.id}: self-dependency`);
       const prerequisite = tasks.get(dep);
@@ -55,17 +51,7 @@ function readGraph(snapshot) {
     }
   }
 
-  for (let next = 0; next < order.length; next += 1) {
-    for (const child of order[next].dependents) {
-      const degree = indegrees.get(child.id) - 1;
-      indegrees.set(child.id, degree);
-      if (degree === 0) order.push(child);
-    }
-  }
-  if (order.length !== tasks.size) {
-    throw new Error('dependency cycle in task graph');
-  }
-  return { tasks, order };
+  return { tasks, order: require('./task-order.cjs')(tasks, null, 'dependents') };
 }
 
 function rankReady(order, tasks) {
