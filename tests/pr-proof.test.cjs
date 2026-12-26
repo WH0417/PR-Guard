@@ -39,8 +39,9 @@ function fixture(t) {
     "fs.writeFileSync('marker', 'x', {flag:'wx'});",
     "let value = Number(fs.readFileSync('n','utf8'));",
     "if (mode === 'unstable' && !value) value = process.cwd();",
-    "const impact = value === 1 ? 'none' : mode === 'unstable' ? 'wrong_result' : mode;",
-    "console.log(JSON.stringify({ value, expected:1, impact, control: mode !== 'control', evidence:'回读文件' }));"
+    "const impact = value === 1 ? 'none' : ['unstable','downgrade'].includes(mode) ? 'wrong_result' : mode;",
+    "const startup = mode === 'downgrade' && !value ? 'blocked' : undefined;",
+    "console.log(JSON.stringify({ value, expected:1, impact, startup, control: mode !== 'control', evidence:'回读文件' }));"
   ].join('\n'));
   const config = { proof: [process.execPath, adapter] };
   const issue = { kind:'regression', target:'读取', args:['wrong_result'], command:['never-run'] };
@@ -99,7 +100,7 @@ test('four independent observations determine impact, restoration and history', 
 test('bad control, inconsistent impact, unstable results, invalid receipts or missing verifier stay pending', t => {
   const { run, root, base, broken, issue } = fixture(t);
   for (const [mode, reason] of [['control','control_failed'],['none','inconsistent_impact'],
-    ['unstable','unstable_candidate'],['bad','incomplete_observation']]) {
+    ['unstable','unstable_candidate'],['bad','incomplete_observation'],['downgrade','inconsistent_startup_impact']]) {
     const result = run(mode);
     assert.equal(result.status, 'pending');
     assert.equal(result.reason, reason);

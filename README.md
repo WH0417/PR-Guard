@@ -1,12 +1,22 @@
 # role-team 角色协作工作流与 pr-review 本地审阅
 
-## 只做 PR 审阅
+## pr-review 快速使用
 
-独立技能 [pr-review 0.6.2](.agents/skills/pr-review/SKILL.md) 可单独放入目标项目的 `.agents/skills/pr-review/`，不依赖 role-team。需要 Node.js 24、Git 和支持独立会话的 Codex 宿主。
+[pr-review 0.9.0-rc.3](.agents/skills/pr-review/SKILL.md) 可独立使用，无需安装 role-team。需要 Git、Node.js 24 和支持独立会话的 Codex。手动安装时，将本仓库的 `.agents/skills/pr-review` 整个目录复制到 `~/.codex/skills/pr-review`。
 
-首次使用建议输入「$pr-review 只审当前改动，不提交」。先在可信本地项目配置检查命令与范围，见[配置和回滚说明](.agents/skills/pr-review/references/local.md)。常规调用允许通过验收后自动本地提交，涉及高风险时需要本人签收。不会自动推送。
+在 Codex 打开要审阅的本地 Git 工程。第一次建议输入 `$pr-review 只审当前改动，不修改、不提交`。可以在同一条消息里补充需求，例如“新增导出列，旧列顺序保持不变”。
 
-每组审查者独立核查同一份变更，争议交给新会话核实。大补丁按不重叠的行段阅读，摘要不替代原始证据。可在仓库 Git 管理目录的 `pr-review.json` 中设置 `"reading": "classic"` 切回旧阅读方式。
+| 目的 | 在 Codex 中输入 |
+|---|---|
+| 只读审查 | `$pr-review 只审当前改动，不修改、不提交` |
+| 审分支已有的提交 | `$pr-review 对比本地 main，只审当前分支已有提交` |
+| 通过后允许本地提交 | `$pr-review` |
+| 允许有限修复并复审 | `$pr-review 允许修复本次范围内的低中风险问题，复审通过后本地提交` |
+| 撤销本工具最近一次提交 | `$pr-review 回滚上次` |
+
+**提交与签收。** 直接调用允许验收通过后自动在本地提交，不会推送。修复需要本次明确授权。高风险提交会暂停，在同一会话单独回复 `批准 <签收码>` 或 `拒绝 <签收码>`，把占位符换成当次显示的 12 位码，不带尖括号。
+
+**首次配置。** Codex 会核对基线、文件范围和可信测试命令，在 Git 管理目录里准备 `pr-review.json`。缺少可信检查或存在无关改动时会停止。独立审查、投票和复核的结果写入工程的 `role-team-output/`。证据不足或审查未完成时，不视为通过。详见[配置、补证与回滚](.agents/skills/pr-review/references/local.md)。
 
 ## 需要分工协作
 

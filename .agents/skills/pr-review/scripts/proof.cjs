@@ -186,6 +186,7 @@ function prove(root, baseTree, candidateTree, config, issue, deadline = Date.now
         try { obs = JSON.parse(stdout); } catch { throw new Error('invalid_proof_output'); }
         ensure(obs && Object.hasOwn(obs, 'value') && Object.hasOwn(obs, 'expected') &&
           levels.has(obs.impact) && text(obs.evidence), 'incomplete_observation');
+        ensure(obs.startup!=='blocked'||obs.impact==='unavailable','inconsistent_startup_impact');
         attempt.observation = obs;
         ensure(obs.control === true, 'control_failed');
         if (pass === 1) trace[side] = obs;

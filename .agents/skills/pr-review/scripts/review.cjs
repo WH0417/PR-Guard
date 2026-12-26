@@ -29,7 +29,7 @@ function git(root,...args){
 }
 function config(root,meta){
   const c=read(path.join(meta,'pr-review.json'));
-  assert(c.reading===undefined||['classic','indexed'].includes(c.reading),'unknown reading mode');
+  assert(c.reading===undefined||['classic','indexed','paged'].includes(c.reading),'unknown reading mode');
   assert(typeof c.intent==='string' && c.intent.trim() && Array.isArray(c.paths),'missing intent or explicit scope');
   if(!c.base){
     const choices=git(root,'branch','--list','--format=%(refname:short)','main','master').trim().split('\n').filter(Boolean);
@@ -39,7 +39,8 @@ function config(root,meta){
     c[k]??=d;assert(Number.isSafeInteger(c[k])&&c[k]>0&&c[k]<=d,'bad limit');
   }
   // Trusted external check scripts must not change after a dispatch.
-  const programs=[...(c.checks||[]),c.proof,c.post].filter(Boolean);
+  const runtimes=require('./runtime.cjs').validateTools(root,c.pythonRuntimes);
+  const programs=[...(c.checks||[]),c.proof,c.post,...runtimes].filter(Boolean);
   for(const argv of programs)
     assert(Array.isArray(argv)&&argv.length&&argv.every(v=>typeof v==='string'&&v.trim()),'invalid command');
   for(const argv of [c.proof,c.post].filter(Boolean)){
@@ -49,15 +50,16 @@ function config(root,meta){
     assert(rel.startsWith('..'+path.sep)||path.isAbsolute(rel),'verifier must be outside candidate');
   }
   for(const key of ['large','allowRepair'])assert([true,false,undefined].includes(c[key]),'invalid '+key);
-  c.trusted=programs.flat().filter(x=>typeof x==='string'&&path.isAbsolute(x)&&fs.statSync(x).isFile())
-    .map(x=>digest(fs.readFileSync(x).toString('base64')));
+  // Keep the digests per command so a repaired check cannot mask drift in another verifier.
+  c.trusted=programs.map(argv=>argv.filter(x=>path.isAbsolute(x)&&fs.statSync(x).isFile())
+    .map(x=>digest(fs.readFileSync(x).toString('base64'))));
   assert(c.checks?.length,'missing trusted project checks');
   return c;
 }
 function publish(s){
   const r=last(s);
   const receipts=s.rounds.flatMap(x=>x.groups.flatMap(g=>g.rows));
-  const result={id:s.id,version:r?.version,round:s.rounds.length,status:s.status,reason:s.reason,
+  const result={id:s.id,previousTask:s.inherited?.id,version:r?.version,round:s.rounds.length,status:s.status,reason:s.reason,
     technical:s.technical,approval:s.approval,human:s.human,approvalCode:s.status==='awaiting_human'?s.code:undefined,
     risk:r?.risk,originalRisk:r?.originalRisk,riskUpgrade:r?.riskUpgrade,stages:s.rounds.map(x=>({
       risk:x.risk,originalRisk:x.originalRisk,riskUpgrade:x.riskUpgrade,
@@ -130,17 +132,42 @@ function replay(s,r,issue){
   onTime(s);
   return prove(s.root,r.snapshot.base,r.snapshot.tree,s.config,issue,s.until);
 }
-function begin(s,snapshot){
+// A round that failed before dispatch has no new verdict on earlier examples.
+function obligations(s){
+  const r=last(s);
+  if(!r)return s.inherited||{examples:[],pending:[]};
+  const examples=new Map((r.examples||[]).map(issue=>[issue.id,issue]));
+  for(const d of r.blocking)examples.set(d.issue.id,d.issue);
+  const pending=r.decisions.length?r.decisions.filter(d=>d.status==='pending').map(d=>d.issue):r.pending||[];
+  return {examples:[...examples.values()],pending,riskUpgrade:r.riskUpgrade,high:r.risk==='high'};
+}
+function supplementAllowed(s,c){
+  const r=last(s),old=s.config;
+  if(s.status!=='unverified'||r.supplement||old.checks.length!==c.checks.length)return false;
+  const before=structuredClone(old),after=structuredClone(c);
+  if(s.reason==='required_checks_failed'){
+    for(const [i,row] of r.checks.rows.entries())if(!row.ok){
+      before.checks[i]=after.checks[i]=null;
+      before.trusted[i]=after.trusted[i]=null;
+    }
+  }else if(s.reason==='evidence_incomplete'&&!old.proof&&c.proof){
+    delete before.proof;delete after.proof;
+    after.trusted.splice(c.checks.length,1);
+  }else return false;
+  return digest(before)===digest(after);
+}
+function begin(s,snapshot,supplement=false){
   delete s.finished;
   const c=s.config,prior=last(s);
-  const stop=stopReason(s.rounds,snapshot.tree);
+  const stop=s.inherited?.trees.includes(snapshot.tree)?'unchanged_or_cycle':
+    stopReason(s.rounds,supplement?null:snapshot.tree);
   if(stop)return end(s,'stopped',stop);
   const {analysis,changed,patch}=analyze(s.root,c,snapshot);
   if(!changed.length)return end(s,'no_changes','empty diff');
   const version=digest({snapshot,config:c});
-  const originalRisk=analysis.effective_risk,riskUpgrade=prior?.riskUpgrade;
-  const r={version,snapshot,changed,analysis,originalRisk,riskUpgrade,
-    risk:riskUpgrade?'high':originalRisk,groups:[],decisions:[],blocking:[]};
+  const originalRisk=analysis.effective_risk,{riskUpgrade,high,examples,pending}=obligations(s);
+  const r={version,snapshot,changed,analysis,originalRisk,riskUpgrade,examples,pending,supplement,
+    risk:riskUpgrade||high?'high':originalRisk,groups:[],decisions:[],blocking:[]};
   s.rounds.push(r);s.high=r.risk==='high';s.approval=s.high?'required':'not_required';s.technical='pending';
   s.out=dir(s.top,'v'+String(s.rounds.length).padStart(3,'0'));
   s.source=path.join(s.home,'tree-'+s.rounds.length);
@@ -149,12 +176,10 @@ function begin(s,snapshot){
   r.checks=checks(s.root,snapshot.tree,c,s.until);
   if(!r.checks.ok)return end(s,'unverified','required_checks_failed');
   materialize(s.root,snapshot.tree,s.source,s.until);
-  if(prior){
-    r.replayed=prior.blocking.map(x=>replay(s,r,x.issue));
-    if(r.risk===prior.risk&&prior.snapshot.base===snapshot.base){
-      r.recheck={unresolved:prior.blocking.map(x=>x.issue),delta:git(s.root,'diff','--no-textconv','--no-ext-diff',
-        prior.snapshot.tree,snapshot.tree,'--'),callers:analysis.outside_diff};
-    }
+  if(prior||examples.length)r.replayed=examples.map(issue=>replay(s,r,issue));
+  if(!supplement&&prior?.checks?.ok&&r.risk===prior.risk&&prior.snapshot.base===snapshot.base){
+    r.recheck={unresolved:[...examples,...pending],delta:git(s.root,'diff','--no-textconv','--no-ext-diff',
+      prior.snapshot.tree,snapshot.tree,'--'),callers:analysis.outside_diff};
   }
   same(s);
   queue(s,'review');
@@ -202,9 +227,9 @@ function conclude(s){
   // A prior failed example cannot disappear merely because a fresh review missed it.
   r.blocking=r.decisions.filter(d=>d.status==='confirmed');
   for(const [i,p] of (r.replayed||[]).entries()){
-    const prior=s.rounds.at(-2).blocking[i];
-    if(p.status==='confirmed'&&!r.blocking.some(d=>d.issue.id===prior.issue.id))
-      r.blocking.push({...prior,proof:p,replayed:true});
+    const issue=r.examples[i];
+    if(p.status==='confirmed'&&!r.blocking.some(d=>d.issue.id===issue.id))
+      r.blocking.push({issue,proof:p,status:'confirmed',replayed:true});
   }
   if(r.blocking.length){
     // Classification follows the reproduced impact, including an independently
@@ -220,6 +245,9 @@ function conclude(s){
     const reason=stopReason(s.rounds,null,r.blocking);
     if(reason)return end(s,'stopped',reason);
     if(s.config.allowRepair===true&&!s.only&&s.config.paths.length&&!s.high){
+      // git apply writes the worktree only. Never split the user's staged changes.
+      if(git(s.root,'diff','--cached','--no-ext-diff','--no-textconv','--name-only','-z',r.snapshot.head,'--'))
+        return end(s,'rejected','staged_changes_repair_required');
       r.scratch=path.join(s.home,'repair-'+s.rounds.length);
       materialize(s.root,r.snapshot.tree,r.scratch,s.until);
       return queue(s,'fix',{allowed:s.config.paths,rejected:r.blocking.map(x=>x.issue)});
@@ -275,7 +303,9 @@ async function advance(s){
   r.groups.push({phase,tasks:group.map(({task,issued,hash,role})=>({task,issued,hash,role})),rows});
   s.jobs=null;
   if(phase==='review'||phase==='final'){
-    const issues=findings(rows,{verifiedTargets:!!s.config.proof});
+    // Missing evidence is not a dismissal. Include unanswered probes in the
+    // new ballot even if this round's reviewers did not rediscover them.
+    const issues=findings(rows,{verifiedTargets:!!s.config.proof,outstanding:phase==='review'?r.pending:undefined});
     if(s.discovery&&s.only&&phase==='review'){
       r.discovery=issues;
       s.technical='not_evaluated';
@@ -313,12 +343,13 @@ function challenge(s){
 }
 async function execute(root,meta,action,args){
   if(action==='start'){
-    assert(args.every(x=>['--native','--only','--discovery'].includes(x)),'unknown option');
+    assert(args.every(x=>['--native','--only','--discovery','--restart'].includes(x)),'unknown option');
     assert(!args.includes('--discovery')||args.includes('--only'),'discovery requires --only');
   }
   else assert(args.length===(['approve','deny'].includes(action)?1:0),'unexpected arguments');
   const home=dir(meta,'pr-review-state'),control=path.join(home,'current.json');
-  let s=fs.existsSync(control)?read(control):null;
+  let s=fs.existsSync(control)?read(control):null,continuation;
+  if(s)assert(s.root===root&&s.control===control,'different project');
   if(action==='rollback'){
     assert(!s?.jobs,'finish or stop active review before rollback');
     const result=rollback(root);
@@ -330,21 +361,32 @@ async function execute(root,meta,action,args){
   }
   if(action==='start'){
     const c=config(root,meta),snap=capture(root,c.base,c.paths);
-    const only=args.includes('--only'),native=args.includes('--native');
+    const only=args.includes('--only'),native=args.includes('--native'),restart=args.includes('--restart');
+    const compatible=()=>assert(s.only===only&&s.native===native&&!!s.discovery===args.includes('--discovery')
+      &&(!native||s.parent===process.env.CODEX_THREAD_ID),'different active mode or parent');
+    if(restart)assert(s?.status==='stopped'&&s.rounds.length,'restart requires a stopped task');
     if(s?.jobs||s?.status==='awaiting_human'){
       if(s.jobs&&Date.now()>=s.jobs[0].expires){end(s,'stopped','timeout');return publish(s);}
-      assert(s.only===only&&s.native===native&&!!s.discovery===args.includes('--discovery'),'different active mode');
+      compatible();
       try{same(s);}catch{end(s,'stopped','snapshot_or_policy_changed');return publish(s);}
       return publish(s);
     }
-    if(s&&['rejected','unverified','stopped'].includes(s.status)&&s.config.intent===c.intent
-       &&s.config.base===c.base&&s.rounds.length){
-      if(s.rounds.some(r=>r.snapshot.tree===snap.tree)){
-        if(s.status==='rejected')end(s,'stopped','unchanged_or_cycle');
-        return publish(s);
-      }
-      if(s.status==='rejected'){
-        assert(s.only===only&&s.native===native&&!!s.discovery===args.includes('--discovery'),'different active mode');
+    let inherited;
+    if(s&&['rejected','unverified','stopped'].includes(s.status)&&s.rounds.length){
+      const trees=[...(s.inherited?.trees||[]),...s.rounds.map(r=>r.snapshot.tree)];
+      const previous=last(s).snapshot;
+      // Relabelling the same high-risk change must not remove its approval gate.
+      const sameTask=(s.config.intent===c.intent&&s.config.base===c.base)||
+        (s.high&&previous.branch===snap.branch&&previous.paths.some(name=>snap.paths.includes(name)));
+      if(restart){
+        compatible();
+        assert(!trees.includes(snap.tree),'restart requires a new candidate');
+        assert.equal(digest(c),digest(s.config),'changed contract');
+        inherited={...obligations(s),id:s.id,trees};
+      }else if(sameTask||trees.includes(snap.tree)){
+        if(s.status==='stopped')return publish(s);
+        compatible();
+        continuation={c,snap};
         action='resume';
       }
     }
@@ -353,7 +395,7 @@ async function execute(root,meta,action,args){
       const top=dir(dir(root,'role-team-output'),id);
       if(native)assert(process.env.CODEX_THREAD_ID,'native dispatch requires a Codex parent');
       s={root,meta,control,id,home:dir(home,id),top,only,native,discovery:args.includes('--discovery'),parent:process.env.CODEX_THREAD_ID||null,
-        config:c,created:Date.now(),until:Date.now()+c.budgetMs,rounds:[]};
+        config:c,inherited,created:Date.now(),until:Date.now()+c.budgetMs,rounds:[]};
       begin(s,snap);
     }
   }
@@ -364,9 +406,16 @@ async function execute(root,meta,action,args){
       return publish(s);
     }
     if(action==='resume'){
-      assert.equal(s.status,'rejected','nothing to resume');
-      assert.equal(digest(s.config),digest(config(root,meta)),'changed contract');
-      onTime(s);begin(s,capture(root,s.config.base,s.config.paths));
+      assert(['rejected','unverified'].includes(s.status),'nothing to resume');
+      assert(!s.native||s.parent===process.env.CODEX_THREAD_ID,'different parent');
+      const c=continuation?.c||config(root,meta),snap=continuation?.snap||capture(root,c.base,c.paths);
+      const supplement=s.status==='unverified'&&last(s).snapshot.tree===snap.tree;
+      if(supplement&&digest(c)===digest(s.config))return publish(s);
+      if(supplement)assert.equal(digest(snap),digest(last(s).snapshot),'candidate changed');
+      assert(digest(c)===digest(s.config)||(supplement&&supplementAllowed(s,c)),'changed contract');
+      if(Date.now()>=s.until){end(s,'stopped','timeout');return publish(s);}
+      s.config=c;s.status='resuming';
+      begin(s,snap,supplement);
     }else if(action==='next'){
       assert(s.jobs&&s.native,'no native dispatch');
       await advance(s);
@@ -396,7 +445,7 @@ async function execute(root,meta,action,args){
     while(s.jobs&&!s.native){publish(s);await advance(s);}
   }catch(e){
     if(action==='next'&&s.jobs&&/没有可核验|尚无结构化终答|未找到|找不到/.test(e.message)&&Date.now()<s.jobs[0].expires)throw e;
-    if(s.jobs||['committing','committed_pending','rejected'].includes(s.status)||
+    if(s.jobs||['committing','committed_pending','resuming'].includes(s.status)||
       (s.status?.startsWith('awaiting_')&&s.status!=='awaiting_human')){
       end(s,s.committed?'committed_pending':'stopped',e.message);
       publish(s);
@@ -408,7 +457,7 @@ async function execute(root,meta,action,args){
 async function main(){
   const [action,folder,...args]=process.argv.slice(2);
   assert(folder&&['start','next','status','resume','approve','deny','sign','rollback'].includes(action),
-    'review.cjs start|next|resume|status|approve|deny|sign|rollback <repo> [--native] [--only [--discovery]]');
+    'review.cjs start|next|resume|status|approve|deny|sign|rollback <repo> [--native] [--only [--discovery]] [--restart]');
   const root=fs.realpathSync.native(folder);
   assert.equal(fs.realpathSync.native(git(root,'rev-parse','--show-toplevel').trim()),root);
   const meta=fs.realpathSync.native(git(root,'rev-parse','--absolute-git-dir').trim());

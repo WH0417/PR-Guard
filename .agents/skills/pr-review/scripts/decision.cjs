@@ -22,12 +22,17 @@ function validate(group, rows, used) {
       'reviewers did not overlap');
   }
 }
-function findings(rows,{verifiedTargets=false}={}) {
+function findings(rows,{verifiedTargets=false,outstanding=[]}={}) {
   const issues = new Map();
+  const candidates=[];
   for (const {answer} of rows) {
     assert.equal(answer.complete,true,'incomplete inspection');
     assert(Array.isArray(answer.findings),'findings must be an array');
-    for (const f of answer.findings) {
+    candidates.push(answer.findings);
+  }
+  // Carry unresolved evidence forward without creating a reviewer receipt.
+  for (const batch of [...candidates,outstanding]) {
+    for (const f of batch) {
       assert(text(f.location) && text(f.evidence) && text(f.target) && levels.includes(f.severity)
         && ['regression','requirement'].includes(f.kind) && Array.isArray(f.args), 'bad finding');
       // Without a verifier, reviewers can use the same illustrative arguments
@@ -46,6 +51,8 @@ function findings(rows,{verifiedTargets=false}={}) {
           if(f.effect!==undefined)old.effect=f.effect;else delete old.effect;
         }
       } else issues.set(id,{...f,id,support:[]});
+      // One seat's blocked startup must not disappear behind a tied grade.
+      if(f.startup==='blocked')issues.get(id).startup='blocked';
     }
   }
   return [...issues.values()];

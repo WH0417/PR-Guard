@@ -108,6 +108,28 @@ function pages(patch,limit=28672){
   return out;
 }
 
+// Build the accelerated view once per dispatch. Leave the authenticated
+// source pack intact for fallback, voting, repair and verification.
+function preview(ctx,patch){
+  if(ctx.completePatch||!ctx.map?.pages||ctx.map.pages.length<2)return ctx;
+  const capacity=18432;
+  let end=0,lines=0,left=capacity;
+  for(const [line] of patch.matchAll(/[^\n]*\n|[^\n]+$/g)){
+    left-=Buffer.byteLength(JSON.stringify(line))-2;
+    if(left<0)break;
+    lines++;end+=line.length;
+  }
+  if(!lines||end===patch.length)return ctx;
+  const rest=patch.slice(end);
+  // Dense punctuation, escapes and non-ASCII text cost more per page.
+  const dense=Buffer.byteLength(rest)>rest.length*1.1||
+    rest.replace(/[a-zA-Z0-9_ \t\r\n]/g,'').length>rest.length*0.32;
+  const tail=pages(rest,dense?24576:32768);
+  if(!tail||tail.length>=ctx.map.pages.length)return ctx;
+  return {...ctx,first:{through:lines,text:patch.slice(0,end)},
+    map:{...ctx.map,pages:tail.map(([a,b])=>[a+lines,b+lines])}};
+}
+
 function prepare(root,changed,patch){
   const bytes=Buffer.byteLength(patch);
   if(patch.length<=5200&&changed.length<=8)return excerpt(root,changed,patch);
@@ -125,9 +147,9 @@ function prepare(root,changed,patch){
 
 // Keep one private, digest-bound copy per round. Never publish source excerpts
 // in the result report. Rechecking a modified pack must fail closed.
-function shared(state,r){
+function shared(state,r,select=ctx=>ctx){
   const patch=fs.readFileSync(state.patch,'utf8');
-  if(state.config.reading==='classic')return excerpt(state.source,r.changed,patch);
+  if(state.config.reading==='classic')return select(excerpt(state.source,r.changed,patch),patch);
   const dir=state.home, key=digest([r.version,patch,r.changed]);
   const file=path.join(dir,'source-'+key+'.json');
   if(state.sourcePack?.key===key){
@@ -135,21 +157,21 @@ function shared(state,r){
     if(!stat.isFile()||stat.size>262144||fs.realpathSync.native(file)!==file)throw Error('unsafe source pack');
     const ctx=JSON.parse(fs.readFileSync(file,'utf8'));
     if(digest(ctx)!==state.sourcePack.hash)throw Error('modified source pack');
-    return ctx;
+    return select(ctx,patch);
   }
   if(state.sourcePack?.version===r.version)throw Error('review patch changed');
   const ctx=prepare(state.source,r.changed,patch);
   fs.writeFileSync(file,JSON.stringify(ctx),{flag:'wx',mode:0o600});
   state.sourcePack={version:r.version,key,hash:digest(ctx)};
-  return ctx;
+  return select(ctx,patch);
 }
 
 function guide(ctx){
-  const read=ctx.completePatch?
-    '已附完整文本补丁，若本次工具完整返回就不要再打开同一差异。':
-    (ctx.map?.pages?'map.pages 是从 1 起、含两端且无重叠的补丁行段。':'自行把原始差异划为不重叠的小段。')+
-    '先缓存 patch 原文到本会话，按段逐次查看，每次只输出一段。不要先输出整份再分页。大段或超长行再细分，遇截断只补缺口。已完整看过的变更行不要再输出，调用链优先补查未展示部分。';
-  const map=ctx.map?'map.sections 是原补丁各节起止行，external 是部分静态同名定义或引用的[源码行号,符号,类型]，仅用于导航，不能据此认定依赖。':'';
-  return read+map+'独立审完全部变化。先用现成材料，缺什么再合并成一次针对性源码查询与无副作用核验。避免重复列目录、重复搜索或逐文件重读。必要时继续追查，证据不足不得通过。';
+  const read=ctx.completePatch?'已附完整补丁，勿重读。':
+    (ctx.first?'first.text 已含补丁 1–'+ctx.first.through+' 行。':'')+
+    (ctx.map?.pages?'map.pages 是待看原文行段，含两端。':'从 patch 原文分段读取。')+
+    '一次缓存 patch，按输出容量合并相邻段。超长行细分，截断补齐。';
+  const hints=ctx.map?.external?.length?'external 仅为部分同名位置，需核实。':'';
+  return read+hints+'独立审完全部变化。先列缺口，读完补丁后争取用一次工具调用合并查询调用链，再用一次核验所有反例。每次可包含多个本地步骤。只返回关键行和实测结果，避免整文件。材料足够即交卷，有缺口才追加。';
 }
-module.exports={prepare,index,shared,guide,pages};
+module.exports={prepare,index,shared,guide,pages,preview};

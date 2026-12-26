@@ -10,6 +10,13 @@ const rows=(...votes)=>votes.map(vote=>({answer:{votes:[{id:f.id,vote,reason:'ev
 test('same reproducer has one ballot even when two seats found it',()=>{
   const results=findings([found,found]);assert.equal(results.length,1);assert.equal(results[0].support.length,1);
 });
+test('outstanding evidence survives a clean new review without altering the receipt',()=>{
+ const receipt={answer:{complete:true,findings:[]}};
+ const items=findings([receipt],{outstanding:[f]});
+ assert.equal(items.length,1);assert.equal(items[0].id,f.id);
+ assert.deepEqual(receipt.answer.findings,[]);
+ assert.equal(findings([found],{outstanding:[f]}).length,1);
+});
 test('illustrative arguments do not hide a second location without a verifier',()=>{
   const other={answer:{complete:true,findings:[{...issue,location:'caller:5'}]}};
   assert.equal(findings([found,other]).length,2);
@@ -31,6 +38,21 @@ test('same probe keeps stronger grade and its own evidence together',()=>{
   assert.equal(combined.severity,'S1');
   assert.equal(combined.evidence,'blocked');
   assert.equal(combined.support[0].evidence,issue.evidence);
+});
+test('a blocked startup conflicts with local grading, a vote cannot override proof',()=>{
+  const crash={...issue,location:'startup:7',startup:'blocked',effect:'wrong_result'};
+  const [combined]=findings([found,{answer:{complete:true,findings:[crash]}}],{verifiedTargets:true});
+  const yes=rows('yes','no','yes'),s1={status:'confirmed',severity:'S1'};
+  for(const x of yes)x.answer.votes[0].id=combined.id;
+  assert.equal(combined.startup,'blocked');
+  assert.equal(tally(combined,yes,proof).status,'pending');
+  assert.equal(tally(combined,yes,s1).status,'pending');
+  assert.equal(tally(combined,yes,s1,{verdict:'confirmed',severity:'S1'}).status,'confirmed');
+  const correct={...combined,severity:'S1',effect:'unavailable'};
+  assert.equal(tally(correct,yes,s1).status,'confirmed');
+  assert.equal(tally(correct,yes,{status:'pending'}).status,'pending');
+  assert.equal(tally({...f,effect:'wrong_result'},rows('yes','yes','yes'),proof).status,'confirmed');
+  assert.equal(require('../.agents/skills/pr-review/scripts/context.cjs').compactExtra({issues:[correct]}).issues[0].startup,'blocked');
 });
 test('vote alone cannot reject or hide a reproduced failure',()=>{
   const yes=rows('yes','no','yes'), no=rows('no','no','yes');

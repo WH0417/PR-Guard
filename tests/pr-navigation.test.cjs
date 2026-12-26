@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {prepare,index,shared,pages,guide}=require('../.agents/skills/pr-review/scripts/navigation.cjs');
+const {prepare,index,shared,pages,guide,preview}=require('../.agents/skills/pr-review/scripts/navigation.cjs');
 const {dispatch}=require('../.agents/skills/pr-review/scripts/dispatch.cjs');
 const a='diff --git a/a.py b/a.py\n@@ -0,0 +1 @@\n+def factory(): return some_call()\n',b='diff --git a/b b/b\n@@ -0,0 +1 @@\n+';
 function setup(t){
@@ -88,4 +88,40 @@ test('all pages are contiguous including UTF-8, blank, oversize and last lines',
   assert(!ctx.completePatch&&guide(ctx).includes('map.pages'));
   const flat=ctx.map.pages.flatMap(([l,r])=>Array.from({length:r-l+1},(_,i)=>l+i));
   assert.equal(flat.length,10003);assert(flat.every((x,i)=>x===i+1));
+});
+test('embedded first segment and original line ranges form a lossless partition',t=>{
+  const s=setup(t);
+  for(const body of ['+return fn(value)\n'.repeat(6500),'+节点\t"甲"🚀\r\n'.repeat(1850),'+rx\n'.repeat(24000)+'last']){
+    const raw=a+body,initial=prepare(s.source,['a.py'],raw),ctx=preview(initial,raw);
+    assert(ctx.first&&!ctx.completePatch&&!initial.first);
+    assert.equal(initial.map.pages[0][0],1);
+    assert(ctx.map.pages.length<initial.map.pages.length);
+    let result=ctx.first.text,last=ctx.first.through;
+    const lines=raw.match(/[^\n]*\n|[^\n]+$/g);
+    for(const [lo,hi] of ctx.map.pages){
+      assert.equal(lo,last+1);result+=lines.slice(lo-1,hi).join('');last=hi;
+    }
+    assert.equal(last,lines.length);assert.equal(result,raw);
+  }
+});
+test('fallback when no turn saved, preview too large, or front line oversized',t=>{
+  const s=setup(t);
+  for(const raw of ['x'.repeat(35000)+'\nabc\n','x\n'.repeat(12500),'a\n'.repeat(28000)]){
+    const initial=prepare(s.source,['a.py'],raw);
+    assert.equal(preview(initial,raw),initial);
+  }
+  fs.writeFileSync(s.patch,a+'+row\n'.repeat(14000));
+  const brief=(phase)=>JSON.parse(fs.readFileSync(dispatch(s,phase)[0].file,'utf8'));
+  assert(brief('review').context.first&&brief('final').context.first);
+  assert(!brief('vote').context.first&&!brief('verify').context.first);
+  s.config.reading='paged';
+  const plain=brief('review');
+  assert(!plain.context.first&&plain.context.map.pages[0][0]===1);
+  assert.deepEqual(plain.context.map.pages,pages(fs.readFileSync(s.patch,'utf8')));
+  assert(!brief('final').context.first);
+  delete s.config.reading;
+  s.config.intent='任务'.repeat(3000);
+  const big=brief('review');assert(!big.context.first);assert.equal(big.context.map.pages[0][0],1);
+  assert(!big.reading.includes('first.text'));
+  s.config.reading='classic';assert(!brief('review').context.first);
 });

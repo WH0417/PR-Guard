@@ -30,7 +30,8 @@ function excerpt(root,changed,patch,limit=5200){
 }
 function compactExtra(extra){
   if(!extra.issues)return extra;
-  return {issues:extra.issues.map(({id,target,args,kind,evidence,location,severity,effect})=>
-    ({id,target,args,kind,evidence,location,severity,...(effect===undefined?{}:{effect})}))};
+  return {issues:extra.issues.map(({id,target,args,kind,evidence,location,severity,effect,startup})=>
+    ({id,target,args,kind,evidence,location,severity,...(effect===undefined?{}:{effect}),
+      ...(startup==='blocked'?{startup}:{})}))};
 }
 module.exports={excerpt,compactExtra};
