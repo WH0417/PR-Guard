@@ -1,0 +1,83 @@
+'use strict';
+const assert = require('node:assert/strict');
+const digest = require('./digest.cjs');
+const {mismatch}=require('./severity.cjs');
+const text = v => typeof v === 'string' && v.trim().length > 0;
+const levels = ['S1','S2','S3'];
+
+// Never count a repeated seat, a different task or an unbound reply.
+function validate(group, rows, used) {
+  assert.equal(rows.length, group.length, 'incomplete group');
+  for (const [i,row] of rows.entries()) {
+    assert(text(row.actor) && !used.has(row.actor),'duplicate or reused agent');
+    used.add(row.actor);
+    assert.equal(row.answer?.token,group[i].token,'wrong task token');
+    assert(Number.isFinite(row.finished) && row.finished >= row.started && row.started >= group[i].issued - 1000,
+      'dispatch timestamp invalid');
+    assert(row.finished <= group[i].expires,'receipt too late');
+    assert(text(row.answer.evidence),'empty evidence');
+  }
+  if (group[0].phase === 'review') {
+    assert(rows.length >= 2 && Math.max(...rows.map(x=>x.started)) < Math.min(...rows.map(x=>x.finished)),
+      'reviewers did not overlap');
+  }
+}
+function findings(rows,{verifiedTargets=false}={}) {
+  const issues = new Map();
+  for (const {answer} of rows) {
+    assert.equal(answer.complete,true,'incomplete inspection');
+    assert(Array.isArray(answer.findings),'findings must be an array');
+    for (const f of answer.findings) {
+      assert(text(f.location) && text(f.evidence) && text(f.target) && levels.includes(f.severity)
+        && ['regression','requirement'].includes(f.kind) && Array.isArray(f.args), 'bad finding');
+      // Without a verifier, reviewers can use the same illustrative arguments
+      // for unrelated failures. Keep their source locations separately votable.
+      const key=[f.target,f.kind,f.args];
+      if(!verifiedTargets)key.push(f.location,f.evidence);
+      const id = digest(key).slice(0,16);
+      const old = issues.get(id);
+      if (old) {
+        old.support.push({evidence:f.evidence, location:f.location, severity:f.severity});
+        if (levels.indexOf(f.severity)<levels.indexOf(old.severity)) {
+          // Keep the higher grade attached to the observation that supports it.
+          const previous={evidence:old.evidence,location:old.location,severity:old.severity};
+          old.support[old.support.length-1]=previous;
+          old.severity=f.severity;old.evidence=f.evidence;old.location=f.location;
+          if(f.effect!==undefined)old.effect=f.effect;else delete old.effect;
+        }
+      } else issues.set(id,{...f,id,support:[]});
+    }
+  }
+  return [...issues.values()];
+}
+function tally(issue, rows, proof, correction) {
+  const ballot = rows.map(r => {
+    const matches = r.answer.votes.filter(v=>v.id===issue.id);
+    assert(matches.length===1 && text(matches[0].reason) &&
+      ['yes','no','unknown'].includes(matches[0].vote),'invalid ballot');
+    return matches[0];
+  });
+  assert.equal(ballot.length,3,'need 3 ballots');
+  const yes=ballot.filter(b=>b.vote==='yes').length, no=ballot.filter(b=>b.vote==='no').length;
+  const result={issue,yes,no,abstain:3-yes-no,proof,status:'pending'};
+  const conflict=mismatch(issue);
+  if(conflict)result.gradeConflict=true;
+  if (issue.severity==='S3' && proof.status!=='confirmed' && !conflict) result.status='advisory';
+  else if (yes>=2 && proof.status==='confirmed' &&
+      ((!conflict && proof.severity===issue.severity) || (correction?.verdict==='confirmed' && correction.severity===proof.severity)))
+    result.status='confirmed';
+  else if (no>=2 && (proof.status==='cleared' ||
+      (proof.status==='pending' && proof.preexisting && correction?.verdict==='dismissed'))) result.status='dismissed';
+  return result;
+}
+function stopReason(rounds, tree, previous = []) {
+  if (rounds.some(r=>r.snapshot.tree===tree)) return 'unchanged_or_cycle';
+  if (rounds.length>=3) return 'round_limit';
+  if (rounds.length>=2 && previous.length) {
+    const earlier=rounds.at(-2).blocking || [];
+    if(previous.some(x=>earlier.some(y=>x.issue.id===y.issue.id &&
+      x.proof.severity===y.proof.severity && x.fingerprint===y.fingerprint))) return 'no_progress';
+  }
+  return null;
+}
+module.exports={validate,findings,tally,stopReason};

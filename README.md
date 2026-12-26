@@ -1,4 +1,14 @@
-# role-team 角色协作工作流
+# role-team 角色协作工作流与 pr-review 本地审阅
+
+## 只做 PR 审阅
+
+独立技能 [pr-review 0.6.2](.agents/skills/pr-review/SKILL.md) 可单独放入目标项目的 `.agents/skills/pr-review/`，不依赖 role-team。需要 Node.js 24、Git 和支持独立会话的 Codex 宿主。
+
+首次使用建议输入「$pr-review 只审当前改动，不提交」。先在可信本地项目配置检查命令与范围，见[配置和回滚说明](.agents/skills/pr-review/references/local.md)。常规调用允许通过验收后自动本地提交，涉及高风险时需要本人签收。不会自动推送。
+
+每组审查者独立核查同一份变更，争议交给新会话核实。大补丁按不重叠的行段阅读，摘要不替代原始证据。可在仓库 Git 管理目录的 `pr-review.json` 中设置 `"reading": "classic"` 切回旧阅读方式。
+
+## 需要分工协作
 
 `role-team` 是一个 Codex skill。设计者先读取工作量估算，根据交付速度、可维护性、独立审查要求和预算选择普通单代理、团队单 worker 或多 worker。项目内版本为 **2.0.0-rc.2**。
 
