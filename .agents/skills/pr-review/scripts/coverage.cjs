@@ -223,6 +223,21 @@ function requests(args,batch){
   }
   return files;
 }
+function supplied(pkt,name,lines){
+  const shown=[];
+  function include(n,text){
+    if(n>=1&&lines[n-1]===text)shown.push([n,n]);
+  }
+  for(const entry of pkt.anchors||[])if(entry.file===name)
+    for(const [n,text] of entry.rows)include(n,text);
+  if(pkt.context?.completePatch)
+    for(const entry of pkt.context.nearby||[])if(entry.file===name)
+      for(const row of entry.selected.split('\n')){
+        const match=/^([1-9]\d*) (.*)$/.exec(row);
+        if(match)include(Number(match[1]),match[2]);
+      }
+  return shown;
+}
 function dispatch(task){
   const file=path.resolve(task),base=path.basename(file);
   check(/^pr[a-f0-9]{8}\.json$/.test(base)&&local(file),'invalid dispatch path');
@@ -233,14 +248,15 @@ function dispatch(task){
   check(path.dirname(root)===path.dirname(file)&&/^tree(?:-[1-9]\d*)?$/.test(path.basename(root))&&
     fs.lstatSync(root).isDirectory()&&fs.realpathSync.native(root)===root,'unsafe candidate tree');
   if(Object.hasOwn(pkt,'coverageRef')){
-    try{return {root,...loadIndex(path.dirname(file),pkt.version,pkt.coverageRef)};}
+    try{return {root,pkt,...loadIndex(path.dirname(file),pkt.version,pkt.coverageRef)};}
     catch(e){throw Error('coverage index: '+(e.code||(e instanceof SyntaxError?'invalid JSON':e.message)));}
   }
   const coverage=Object.hasOwn(pkt,'coverage')?pkt.coverage:{};
   validateCoverage(coverage);
-  return {root,coverage,partial:pkt.coveragePartial===true};
+  return {root,pkt,coverage,partial:pkt.coveragePartial===true};
 }
-function sourceLines(root,name){
+function sourceText(root,name,maxBytes=8388608){
+  check(safe(name),'invalid source path');
   // Reject a directory junction before stat or realpath follows it to a
   // target outside the tree, including a network share on Windows.
   const parts=name.split('/'),leaf=parts.pop();
@@ -249,7 +265,10 @@ function sourceLines(root,name){
     dir=path.join(dir,part);
     check(fs.lstatSync(dir).isDirectory(),'unsafe directory or link');
   }
-  const lines=read(path.join(dir,leaf),8388608).split(/\r?\n/);
+  return read(path.join(dir,leaf),maxBytes);
+}
+function sourceLines(root,name,maxBytes){
+  const lines=sourceText(root,name,maxBytes).split(/\r?\n/);
   if(lines.at(-1)==='')lines.pop();
   return lines;
 }
@@ -281,13 +300,16 @@ function cli(args){
   // The legacy positional form can also refer to a file named "--batch".
   const batch=specs[0]==='--batch'&&!/^[1-9]\d*$/.test(specs[1]);
   const files=requests(specs,batch);
-  const {root,coverage,partial}=dispatch(task);
+  const {root,coverage,partial,pkt}=dispatch(task);
   const limit=batch?BATCH_TEXT:SINGLE_TEXT;
   const out=partial?['partial=true\n']:[],budget={left:limit,limit};
   for(const [name,{want,prior}] of files){
     if(batch)out.push('file='+name+'\n');
     const shown=Object.hasOwn(coverage,name)?coverage[name]:[];
-    try{appendSource(out,budget,sourceLines(root,name),want,[...shown,...prior]);}
+    try{
+      const lines=sourceLines(root,name);
+      appendSource(out,budget,lines,want,[...shown,...prior,...supplied(pkt,name,lines)]);
+    }
     catch(e){throw Error(name+': '+(e.code||e.message));}
   }
   const result=out.join('');
@@ -298,4 +320,4 @@ if(require.main===module){
   try{process.stdout.write(cli(process.argv.slice(2)));}
   catch(e){console.error(e.code|| (e instanceof SyntaxError?'invalid dispatch':e.message));process.exitCode=1;}
 }
-module.exports={addHeaders,coverage,coverageInfo,saveIndex,loadIndex,gaps,merge};
+module.exports={sourceText,sourceLines,addHeaders,coverage,coverageInfo,saveIndex,loadIndex,gaps,merge};

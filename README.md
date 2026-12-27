@@ -2,7 +2,9 @@
 
 ## pr-review 快速使用
 
-[pr-review 0.9.0-rc.3](.agents/skills/pr-review/SKILL.md) 可独立使用，无需安装 role-team。需要 Git、Node.js 24 和支持独立会话的 Codex。手动安装时，将本仓库的 `.agents/skills/pr-review` 整个目录复制到 `~/.codex/skills/pr-review`。
+[pr-review 0.9.0-rc.10](.agents/skills/pr-review/SKILL.md) 可独立使用，无需安装 role-team。需要 Git、Node.js 24 和支持独立会话的 Codex。手动安装时，将本仓库的 `.agents/skills/pr-review` 整个目录复制到 `~/.codex/skills/pr-review`。升级前请先结束旧版在途任务，升级后在新会话中调用。
+
+RC.10 增加了 Python 环境核对、短序列与缺键检查，并让审查者复用已验证的源码片段。要在已发现阻断问题时也运行一次独立终审，可输入 `$pr-review 只审当前改动，做独立终审，不修改、不提交`。终审不会清除已确认的阻断。
 
 在 Codex 打开要审阅的本地 Git 工程。第一次建议输入 `$pr-review 只审当前改动，不修改、不提交`。可以在同一条消息里补充需求，例如“新增导出列，旧列顺序保持不变”。
 

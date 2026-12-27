@@ -170,6 +170,7 @@ function checks(root, tree, config, deadline = Date.now() + LIMIT) {
 function prove(root, baseTree, candidateTree, config, issue, deadline = Date.now() + LIMIT) {
   const trace = { status: 'pending', severity: null, attempts: [] };
   try {
+    ensure(!issue?.unbound,'unbound_counterexample');
     ensure(Array.isArray(config?.proof) && config.proof.length, 'missing_proof');
     ensure(['regression', 'requirement'].includes(issue?.kind) && text(issue.target) && Array.isArray(issue.args),
       'invalid_probe');
@@ -211,4 +212,20 @@ function prove(root, baseTree, candidateTree, config, issue, deadline = Date.now
   return trace;
 }
 
-module.exports = { materialize, checks, prove };
+// Optional trusted operation selector. No candidate process is executed and
+// reviewers never supply argv. A missing binding cannot borrow another test.
+function route(config,issue,deadline){
+  if(!config.routeProof)return issue;
+  const {target,args,kind,location,evidence}=issue;
+  const input=JSON.stringify({target,args,kind,location,evidence});
+  ensure(Buffer.byteLength(input)<=65536,'route_too_large');
+  const result=temporary(tmp=>spawnSync(config.proof[0],[...config.proof.slice(1),'--route'],
+    {input,env:environment(tmp),cwd:tmp,windowsHide:true,maxBuffer:16384,
+     timeout:remaining(deadline,Math.min(10000,config.timeoutMs))}));
+  ensure(result.status===0&&isUtf8(result.stdout),'route_failed');
+  const key=JSON.parse(result.stdout);
+  if(key===null)return {...issue,unbound:true};
+  ensure(text(key.target)&&Array.isArray(key.args),'invalid_route');
+  return {...issue,target:key.target,args:key.args};
+}
+module.exports = { materialize, checks, prove, route };

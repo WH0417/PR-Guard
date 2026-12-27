@@ -5,6 +5,18 @@ const {scan,focus}=require('../.agents/skills/pr-review/scripts/boundaries.cjs')
 const {forSeat}=require('../.agents/skills/pr-review/scripts/runtime.cjs');
 const {dispatch}=require('../.agents/skills/pr-review/scripts/dispatch.cjs');
 const file='api.py';
+test('changed default cues cover only declaration readers and cancel same-hunk moves',()=>{
+  const detect=rows=>scan([file],diff(rows));
+  for(const row of ['+    default=NOT_SET,','-field(default=lib.MISSING)','+entry.default = None']){
+    const hints=detect([row]);
+    assert.deepEqual(hints.defaults,[5]);
+    assert.match(focus(hints,'edge'),/元数据/);
+    assert.match(focus(hints,'final'),/元数据/);
+    for(const role of ['main','risk','verify','vote'])assert.equal(focus(hints,role),undefined);
+  }
+  for(const rows of [['+  # default=NONE'],['+  text="default=NONE"'],['+default==NONE'],['-default=OLD','+ default=OLD']])
+    assert(!focus(detect(rows),'edge'));
+});
 function diff(lines,name=file){
   const count=sign=>lines.filter(s=>s[0]===sign||s[0]===' ').length;
   return ['diff --git a/'+name+' b/'+name,'--- a/'+name,'+++ b/'+name,

@@ -91,6 +91,49 @@ const verifier=(impact='data_loss')=>[process.execPath,'-e',`
   console.log(JSON.stringify({control:true,value:!lost,expected:true,impact:lost?'${impact}':'none',evidence:'retention'}));
 `];
 const check=exit=>[process.execPath,'-e','process.exit('+exit+')'];
+test('audit final is only available in full read-only mode',async t=>{
+  const f=fixture(t);
+  await assert.rejects(f.run('start','--audit-final'),/requires --only/);
+  await assert.rejects(f.run('start','--only','--audit-final','--discovery'),/without --discovery/);
+  f.set({routeProof:true});
+  await assert.rejects(f.run('start','--only'),/absolute proof/);
+});
+test('audit final retains confirmed blockers, fresh seat sees no earlier answer, never fixes or commits',async t=>{
+  const f=simulatedReview(t,'S1');
+  f.set({allowRepair:true,proof:verifier()});
+  await f.run('start','--only','--native','--audit-final');
+  assert.equal((await f.next()).status,'awaiting_vote');
+  const audit=await f.next();
+  assert.equal(audit.status,'awaiting_final');
+  assert.equal(f.state().technical,'rejected');
+  const job=JSON.parse(fs.readFileSync(f.state().jobs[0].file,'utf8'));
+  assert(!job.issues&&!job.recheck&&!JSON.stringify(job).includes(f.issue.evidence));
+  const result=f.result(await f.next());
+  assert.equal(result.technical,'rejected');
+  assert.equal(result.status,'rejected');
+  assert.equal(result.stages[0].findings[0].yes,3);
+  assert.deepEqual(result.stages[0].groups.map(g=>g.phase),['review','vote','final']);
+  assert.equal(f.git('rev-parse','HEAD'),f.head);
+  assert.equal(fs.readFileSync(path.join(f.root,'foo.py'),'utf8'),'n = 2\n');
+});
+test('trusted measurements available to voters only, replay not repeated for three votes',async t=>{
+  const f=simulatedReview(t,'S1');
+  f.set({proof:verifier(),shareProofFacts:true});
+  await f.run('start','--only','--native','--audit-final');
+  const material=()=>f.state().jobs.map(j=>JSON.parse(fs.readFileSync(j.file,'utf8')));
+  for(const p of material()) assert(!p.measurements);
+  await f.next();
+  const proof=f.state().rounds[0].awaitingProof[0];
+  assert.equal(proof.attempts.length,4);
+  for(const p of material()){
+    assert.deepEqual(p.measurements,[[p.issues[0].id,'retention','retention']]);
+    assert(!p.proof&&!p.decisions&&!p.ballots);
+  }
+  assert.equal((await f.next()).status,'awaiting_final');
+  assert.deepEqual(f.state().rounds[0].decisions[0].proof,proof);
+  assert(!material()[0].measurements&&!material()[0].issues);
+  assert.equal((await f.next()).status,'rejected');
+});
 test('a reproduced S1 overrides the reported S2, survives repair and requires sign-off',async t=>{
   const f=simulatedReview(t,'S2');
   f.set({allowRepair:true,proof:[process.execPath,'-e',`

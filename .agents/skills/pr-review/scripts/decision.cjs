@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const digest = require('./digest.cjs');
-const {mismatch}=require('./severity.cjs');
+const {conflicts}=require('./severity.cjs');
 const text = v => typeof v === 'string' && v.trim().length > 0;
 const levels = ['S1','S2','S3'];
 
@@ -22,13 +22,22 @@ function validate(group, rows, used) {
       'reviewers did not overlap');
   }
 }
-function findings(rows,{verifiedTargets=false,outstanding=[]}={}) {
+function observation({evidence,location,severity,effect,startup,outcome}){
+  return {evidence,location,severity,...(effect===undefined?{}:{effect}),
+    ...(startup===undefined?{}:{startup}),...(outcome===undefined?{}:{outcome})};
+}
+function findings(rows,{verifiedTargets=false,outstanding=[],bind}={}) {
   const issues = new Map();
   const candidates=[];
   for (const {answer} of rows) {
     assert.equal(answer.complete,true,'incomplete inspection');
     assert(Array.isArray(answer.findings),'findings must be an array');
-    candidates.push(answer.findings);
+    candidates.push(answer.findings.map(f=>{
+      // Only the controller binds experiments and attaches other observations.
+      const {target,args,kind}=f;
+      const raw={target,args,kind,...observation(f)};
+      return bind?bind(raw):raw;
+    }));
   }
   // Carry unresolved evidence forward without creating a reviewer receipt.
   for (const batch of [...candidates,outstanding]) {
@@ -38,21 +47,21 @@ function findings(rows,{verifiedTargets=false,outstanding=[]}={}) {
       // Without a verifier, reviewers can use the same illustrative arguments
       // for unrelated failures. Keep their source locations separately votable.
       const key=[f.target,f.kind,f.args];
-      if(!verifiedTargets)key.push(f.location,f.evidence);
+      if(!verifiedTargets||f.unbound)key.push(f.location,f.evidence);
       const id = digest(key).slice(0,16);
       const old = issues.get(id);
-      if (old) {
-        old.support.push({evidence:f.evidence, location:f.location, severity:f.severity});
-        if (levels.indexOf(f.severity)<levels.indexOf(old.severity)) {
-          // Keep the higher grade attached to the observation that supports it.
-          const previous={evidence:old.evidence,location:old.location,severity:old.severity};
-          old.support[old.support.length-1]=previous;
-          old.severity=f.severity;old.evidence=f.evidence;old.location=f.location;
-          if(f.effect!==undefined)old.effect=f.effect;else delete old.effect;
-        }
-      } else issues.set(id,{...f,id,support:[]});
-      // One seat's blocked startup must not disappear behind a tied grade.
-      if(f.startup==='blocked')issues.get(id).startup='blocked';
+      if(!old){
+        issues.set(id,{...f,id,support:[...(f.support||[])]});
+        continue;
+      }
+      // Keep each original outcome, grade and evidence together. A carried
+      // dispute may itself contain reports from more than one earlier seat.
+      const prefer=levels.indexOf(f.severity)<levels.indexOf(old.severity)||
+        (f.severity===old.severity&&f.startup==='blocked'&&old.startup!=='blocked');
+      const support=[...old.support,observation(prefer?old:f),...(f.support||[])];
+      const merged={...(prefer?f:old),id,support};
+      if(old.gradeDisagreement||f.gradeDisagreement||f.severity!==old.severity)merged.gradeDisagreement=true;
+      issues.set(id,merged);
     }
   }
   return [...issues.values()];
@@ -67,14 +76,16 @@ function tally(issue, rows, proof, correction) {
   assert.equal(ballot.length,3,'need 3 ballots');
   const yes=ballot.filter(b=>b.vote==='yes').length, no=ballot.filter(b=>b.vote==='no').length;
   const result={issue,yes,no,abstain:3-yes-no,proof,status:'pending'};
-  const conflict=mismatch(issue);
-  if(conflict)result.gradeConflict=true;
+  const reasons=conflicts(issue,proof), conflict=reasons.length>0;
+  if(conflict)Object.assign(result,{gradeConflict:true,conflictReasons:reasons});
+  if(issue.unbound)return result;
   if (issue.severity==='S3' && proof.status!=='confirmed' && !conflict) result.status='advisory';
   else if (yes>=2 && proof.status==='confirmed' &&
-      ((!conflict && proof.severity===issue.severity) || (correction?.verdict==='confirmed' && correction.severity===proof.severity)))
+      ((!conflict && !correction) || (correction?.verdict==='confirmed' && correction.severity===proof.severity)))
     result.status='confirmed';
-  else if (no>=2 && (proof.status==='cleared' ||
-      (proof.status==='pending' && proof.preexisting && correction?.verdict==='dismissed'))) result.status='dismissed';
+  else if (no>=2 && ((proof.status==='cleared'&& !conflict && !correction) ||
+      ((proof.status==='cleared'||(proof.status==='pending'&&proof.preexisting))&&correction?.verdict==='dismissed')))
+    result.status='dismissed';
   return result;
 }
 function stopReason(rounds, tree, previous = []) {

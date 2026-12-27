@@ -2,6 +2,13 @@
 const fs=require('node:fs'),path=require('node:path');
 const assert=require('node:assert/strict');
 const {spawnSync}=require('node:child_process');
+const environment=require('./python-env.cjs');
+function lockEnvironment(root,c){
+  if(c.pythonEnvironment===undefined)return;
+  assert(c.pythonEnvironment&&typeof c.pythonEnvironment==='object','invalid pythonEnvironment');
+  const tool=validateTools(root,c.pythonRuntimes)[0]?.[0];
+  return environment.seal(root,c.pythonEnvironment,tool);
+}
 // Fixed standard-library checks only. Never pass candidate text or paths to Python.
 const version='import sys,json;out=dict(version=sys.version.split()[0],implementation=sys.implementation.name)\n';
 const fields=`from dataclasses import dataclass,field
@@ -57,7 +64,7 @@ function sample(tool,until,details=true,callbacks=false){
   // Do not compile dataclass annotations on interpreters predating dataclasses.
   const optionalFields='if sys.version_info >= (3,7): exec('+JSON.stringify(fields)+')\n';
   const program=version+(details?optionalFields:'')+(callbacks?functions:'')+'print(json.dumps(out))';
-  const result=spawnSync(tool,['-I','-S','-B','-c',program],{cwd:path.dirname(tool),encoding:'utf8',timeout,windowsHide:true,maxBuffer:16384});
+  const result=spawnSync(tool,['-I','-S','-B','-c',program],{cwd:path.dirname(tool),env:environment.cleanEnv(),encoding:'utf8',timeout,windowsHide:true,maxBuffer:16384});
   if(result.status!==0)return {unavailable:result.error?.code||'probe failed'};
   try{
     const data=JSON.parse(result.stdout);
@@ -83,7 +90,8 @@ function inventory(root){
 }
 function observe(state,r,patch,tests=new Map()){
   if(Object.hasOwn(r,'runtime'))return r.runtime||undefined;
-  if(!r.changed.some(name=>/\.pyi?$|^(?:pyproject\.toml|setup\.cfg|\.python-version)$/.test(name))){r.runtime=null;return;}
+  const lock=state.config.environmentLock;
+  if(!lock&&!r.changed.some(name=>/\.pyi?$|^(?:pyproject\.toml|setup\.cfg|\.python-version)$/.test(name))){r.runtime=null;return;}
   const declarations=inventory(state.source);
   const details=patch===undefined||/\b(?:dataclass|slots|kw_only|default_factory)\b|\binit\s*=\s*False/.test(patch);
   const observations=[];
@@ -95,7 +103,9 @@ function observe(state,r,patch,tests=new Map()){
     }
     observations.push(row);
   }
-  r.runtime={declarations,observations,
+  const python=lock&&environment.preflight(lock,state.until);
+  const discovered=!lock&&environment.hint(state.root||state.source);
+  r.runtime={declarations,observations,...(python?{python}:discovered?{discovered}:{}),
     scope:'仅声明线索，核实适用范围。仅实测所列解释器，未测版本未知。'+
       (observations.some(x=>x.features)?'typeUnion=int|str。frozen、kw_only 数据类构造后读 init=False 字段，regularDefault 普通 default，slotDefault 加 slots，slotFactory 加 slots 改用 default_factory。独立核实可达性。':'')};
   return r.runtime;
@@ -106,4 +116,4 @@ function forSeat(runtime,role){
     scope:runtime.scope+'callbacks 依次为裸函数、partial、wraps 同步转发。每项为[函数被识别,返回对应对象]。'};
   return {...runtime,observations:runtime.observations.map(({callbacks,...row})=>row)};
 }
-module.exports={observe,sample,validateTools,forSeat};
+module.exports={observe,sample,validateTools,forSeat,lockEnvironment};

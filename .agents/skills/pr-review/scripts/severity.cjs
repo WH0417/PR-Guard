@@ -2,18 +2,38 @@
 
 // The same mapping is used by discovery, verification and the trusted probe.
 const levels = Object.freeze({data_loss:'S1', unavailable:'S1', wrong_result:'S2', presentation:'S3'});
-const level = effect => Object.hasOwn(levels,effect) ? levels[effect] : null;
+const effects = Object.freeze({blocked:'unavailable', loss:'data_loss', partial:'wrong_result', cosmetic:'presentation'});
+const level = effect => typeof effect==='string' && Object.hasOwn(levels,effect) ? levels[effect] : null;
+const expectedEffect = outcome => typeof outcome==='string' && Object.hasOwn(effects,outcome) ? effects[outcome] : null;
 const rubric = [
-  '每项写 effect 和 severity。固定合法的原配置，沿入口核实最终后果。先判是否能启动，再判局部功能。',
-  '受支持配置在加载、注册、初始化或第一次核心操作时必然中断，原样重试无效，标 startup="blocked"、unavailable/S1。即使只影响一种合法组合，改配置、改声明、换版本或删功能才可绕过也不降级。写明阻断点和原配置为何无法进入正常服务。',
-  '其他核心流程整体不可用也是 unavailable/S1。已有数据实际被覆盖、丢失或不可逆损坏为 data_loss/S1，核实最终写回与回退，不含可重建的临时输出。',
-  '同一配置能正常启动，仅部分输入或操作失败为 wrong_result/S2。纯文案或外观为 presentation/S3。区分既有缺陷、误用与本次影响，不按最坏猜想升级。不同输入导致的不同后果分别举证。'
+  '固定受支持的入口、原配置、合法输入和用户要拿到的结果。对照改动前后及原样重试，先写 outcome，再报 effect 和 severity。',
+  '任一合法任务必然中断、无可用交付物且原样重试无效，记 blocked → unavailable/S1。即使只影响一种命令或输入，换输入、改配置才可绕行也不降级。加载、注册或初始化阻断另标 startup="blocked"。',
+  '已有数据不可恢复地丢失或损坏记 loss → data_loss/S1，核对最终写回与回退。仍能完成但结果局部错误记 partial → wrong_result/S2。纯展示记 cosmetic → presentation/S3。',
+  '不同后果分开举证。非法输入、可恢复异常或内部某分支失败不足以认定阻断。结局不明写 unknown 待复核。'
 ].join('');
-// Disagreement goes to independent verification. Never turn a self-reported
-// startup marker into proof or silently overwrite the original grade.
-function mismatch(finding) {
-  if(finding.startup==='blocked' &&
-     (finding.effect!=='unavailable'||finding.severity!=='S1'))return true;
-  return finding.effect !== undefined && level(finding.effect) !== finding.severity;
+
+// Missing outcome is a legacy receipt. Explicit unknown is an unresolved claim.
+// Check every observation against its own grade before comparing the group.
+function conflicts(issue,proof) {
+  const reasons=new Set();
+  const reports=[issue,...(issue.support||[])];
+  const distinct=key=>new Set(reports.map(f=>f[key]).filter(value=>value!==undefined)).size;
+  const outcomes=distinct('outcome');
+  if(issue.gradeDisagreement||distinct('effect')>1||outcomes>1||(outcomes&&distinct('severity')>1))
+    reasons.add('disagreement');
+  for(const f of reports){
+    if(f.outcome!==undefined){
+      const expected=expectedEffect(f.outcome);
+      if(!expected)reasons.add('unknown_outcome');
+      else if(f.effect!==expected||f.severity!==level(expected))reasons.add('outcome_mismatch');
+    }
+    if(f.startup==='blocked'&&(f.effect!=='unavailable'||f.severity!=='S1'))reasons.add('startup_mismatch');
+    if(f.effect!==undefined&&level(f.effect)!==f.severity)reasons.add('effect_mismatch');
+    if(proof?.status==='confirmed'&&(
+      (proof.candidate?.impact!==undefined&&f.effect!==undefined&&proof.candidate.impact!==f.effect)||
+      (f===issue&&proof.severity!==f.severity)))reasons.add('proof_mismatch');
+  }
+  return [...reasons];
 }
-module.exports={level,rubric,mismatch};
+const mismatch=(issue,proof)=>conflicts(issue,proof).length>0;
+module.exports={level,expectedEffect,rubric,conflicts,mismatch};

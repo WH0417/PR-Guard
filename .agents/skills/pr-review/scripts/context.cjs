@@ -30,8 +30,9 @@ function excerpt(root,changed,patch,limit=5200){
 }
 function compactExtra(extra){
   if(!extra.issues)return extra;
-  return {issues:extra.issues.map(({id,target,args,kind,evidence,location,severity,effect,startup})=>
+  return {issues:extra.issues.map(({id,target,args,kind,evidence,location,severity,effect,startup,outcome})=>
     ({id,target,args,kind,evidence,location,severity,...(effect===undefined?{}:{effect}),
+      ...(outcome===undefined?{}:{outcome}),
       ...(startup==='blocked'?{startup}:{})}))};
 }
 module.exports={excerpt,compactExtra};

@@ -172,6 +172,6 @@ function guide(ctx){
     (ctx.map?.pages?'map.pages 是待看原文行段，含两端。':'从 patch 原文分段读取。')+
     '一次缓存 patch，按输出容量合并相邻段。超长行细分，截断补齐。';
   const hints=ctx.map?.external?.length?'external 仅为部分同名位置，需核实。':'';
-  return read+hints+'独立审完全部变化。先列缺口，读完补丁后争取用一次工具调用合并查询调用链，再用一次核验所有反例。每次可包含多个本地步骤。只返回关键行和实测结果，避免整文件。材料足够即交卷，有缺口才追加。';
+  return read+hints+'逐项核对，勿遗漏。';
 }
 module.exports={prepare,index,shared,guide,pages,preview};
